@@ -1,7 +1,9 @@
 # Requires Python 3.8–3.11 (3.10 or 3.11 recommended).
-# torch==2.0.1 has no wheels for Python 3.12+.
-torch==2.0.1
-torchvision==0.15.2
+# RTX 50-series (Blackwell, sm_120) needs CUDA 12.8 builds of PyTorch.
+# Install with:
+#   pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1
+torchvision==0.22.1
 onnx==1.14.0
 onnxruntime==1.15.1
 pycocotools

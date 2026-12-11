@@ -7,7 +7,27 @@ import torch.nn as nn
 
 import torchvision
 torchvision.disable_beta_transforms_warning()
-from torchvision import datapoints
+# torchvision >= 0.18 removed `datapoints` and renamed several v2 transforms.
+try:
+    from torchvision import datapoints
+    BoundingBoxes = datapoints.BoundingBox
+except ImportError:
+    from torchvision import tv_tensors as datapoints
+    BoundingBoxes = datapoints.BoundingBoxes
+
+
+def _make_bounding_boxes(data, fmt, size):
+    """torchvision >= 0.24 renamed spatial_size to canvas_size."""
+    try:
+        return BoundingBoxes(data, format=fmt, spatial_size=size)
+    except TypeError:
+        return BoundingBoxes(data, format=fmt, canvas_size=size)
+
+
+def _spatial_size(inpt):
+    """torchvision >= 0.24 renamed .spatial_size to .canvas_size."""
+    return inpt.canvas_size if hasattr(inpt, 'canvas_size') else inpt.spatial_size
+
 
 import torchvision.transforms.v2 as T
 import torchvision.transforms.v2.functional as F
@@ -26,9 +46,10 @@ RandomZoomOut = register(T.RandomZoomOut)
 # RandomIoUCrop = register(T.RandomIoUCrop)
 RandomHorizontalFlip = register(T.RandomHorizontalFlip)
 Resize = register(T.Resize)
-ToImageTensor = register(T.ToImageTensor)
-ConvertDtype = register(T.ConvertDtype)
-SanitizeBoundingBox = register(T.SanitizeBoundingBox)
+# Keep the names used in YAML configs unchanged across torchvision versions.
+ToImageTensor = register(T.ToImageTensor if hasattr(T, 'ToImageTensor') else type('ToImageTensor', (T.ToImage,), {}))
+ConvertDtype = register(T.ConvertDtype if hasattr(T, 'ConvertDtype') else type('ConvertDtype', (T.ConvertImageDtype,), {}))
+SanitizeBoundingBox = register(T.SanitizeBoundingBox if hasattr(T, 'SanitizeBoundingBox') else type('SanitizeBoundingBox', (T.SanitizeBoundingBoxes,), {}))
 RandomCrop = register(T.RandomCrop)
 Normalize = register(T.Normalize)
 
@@ -73,7 +94,7 @@ class PadToSize(T.Pad):
         datapoints.Image,
         datapoints.Video,
         datapoints.Mask,
-        datapoints.BoundingBox,
+        BoundingBoxes,
     )
     def _get_params(self, flat_inputs: List[Any]) -> Dict[str, Any]:
         sz = F.get_spatial_size(flat_inputs[0])
@@ -122,7 +143,7 @@ class RandomIoUCrop(T.RandomIoUCrop):
 @register
 class ConvertBox(T.Transform):
     _transformed_types = (
-        datapoints.BoundingBox,
+        BoundingBoxes,
     )
     def __init__(self, out_fmt='', normalize=False) -> None:
         super().__init__()
@@ -136,13 +157,13 @@ class ConvertBox(T.Transform):
 
     def _transform(self, inpt: Any, params: Dict[str, Any]) -> Any:  
         if self.out_fmt:
-            spatial_size = inpt.spatial_size
+            spatial_size = _spatial_size(inpt)
             in_fmt = inpt.format.value.lower()
             inpt = torchvision.ops.box_convert(inpt, in_fmt=in_fmt, out_fmt=self.out_fmt)
-            inpt = datapoints.BoundingBox(inpt, format=self.data_fmt[self.out_fmt], spatial_size=spatial_size)
-        
+            inpt = _make_bounding_boxes(inpt, self.data_fmt[self.out_fmt], spatial_size)
+
         if self.normalize:
-            inpt = inpt / torch.tensor(inpt.spatial_size[::-1]).tile(2)[None]
+            inpt = inpt / torch.tensor(_spatial_size(inpt)[::-1]).tile(2)[None]
 
         return inpt
 

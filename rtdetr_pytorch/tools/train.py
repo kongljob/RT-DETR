@@ -10,6 +10,8 @@ import src.misc.dist as dist
 from src.core import YAMLConfig 
 from src.solver import TASKS
 
+import torch
+
 
 def main(args, ) -> None:
     '''main
@@ -37,6 +39,11 @@ def main(args, ) -> None:
 
 
 if __name__ == '__main__':
+
+    print(torch.__version__)
+    print(torch.version.cuda)
+    print(torch.cuda.is_available())
+    # 查看当前 torch 支持的 arch、你的 GPU 型号和 compute capability
 
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', '-c', type=str, )

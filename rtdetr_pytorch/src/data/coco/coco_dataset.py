@@ -11,7 +11,22 @@ import torch.utils.data
 import torchvision
 torchvision.disable_beta_transforms_warning()
 
-from torchvision import datapoints
+# torchvision >= 0.18 removed `datapoints`; `tv_tensors` is the replacement.
+try:
+    from torchvision import datapoints
+    BoundingBoxes = datapoints.BoundingBox
+except ImportError:
+    from torchvision import tv_tensors as datapoints
+    BoundingBoxes = datapoints.BoundingBoxes
+
+
+def _make_bounding_boxes(data, fmt, size):
+    """torchvision >= 0.24 renamed spatial_size to canvas_size."""
+    try:
+        return BoundingBoxes(data, format=fmt, spatial_size=size)
+    except TypeError:
+        return BoundingBoxes(data, format=fmt, canvas_size=size)
+
 
 from pycocotools import mask as coco_mask
 
@@ -42,10 +57,10 @@ class CocoDetection(torchvision.datasets.CocoDetection):
 
         # ['boxes', 'masks', 'labels']:
         if 'boxes' in target:
-            target['boxes'] = datapoints.BoundingBox(
-                target['boxes'], 
-                format=datapoints.BoundingBoxFormat.XYXY, 
-                spatial_size=img.size[::-1]) # h w
+            target['boxes'] = _make_bounding_boxes(
+                target['boxes'],
+                datapoints.BoundingBoxFormat.XYXY,
+                img.size[::-1]) # h w
 
         if 'masks' in target:
             target['masks'] = datapoints.Mask(target['masks'])
